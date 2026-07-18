@@ -157,7 +157,7 @@
             <button onclick="showAdminDashboard()" class="w-full py-3 bg-slate-800 text-slate-300 rounded-xl text-sm font-medium active:scale-95 transition-all cursor-pointer">Отмена</button>
         </div>
     </div>
-      <script>
+          <script>
         const ADMIN_CODE = "0000";
         const defaultEmployees = [
             { id: "1111", name: "Иван Иванов" },
@@ -171,6 +171,8 @@
         
         let currentEmp = null;
         let selectedLogId = null;
+        let scanTimeout = null; // Таймер для автоматического "Enter"
+        
         const input = document.getElementById('barcode-input');
         
         document.body.addEventListener('click', () => {
@@ -179,14 +181,47 @@
             }
         });
 
+        // Функция обработки кода (вынесена отдельно, чтобы вызывать и по Enter, и автоматически)
+        function processBarcode(code) {
+            code = code.trim();
+            if (!code) return;
+
+            if (code === ADMIN_CODE) { 
+                showAdminDashboard(); 
+                return; 
+            }
+            
+            const emp = employees.find(e => e.id === code);
+            if (emp) { 
+                currentEmp = emp; 
+                showActionScreen(); 
+            } else { 
+                alert('Сотрудник со штрих-кодом "' + code + '" не найден'); 
+            }
+        }
+
+        // 1. Обработка, если сканер или человек всё же нажал Enter физически
         input.addEventListener('keypress', (e) => {
             if (e.key === 'Enter') {
-                const code = input.value.trim();
+                clearTimeout(scanTimeout); // Отменяем авто-ввод, если нажали вручную
+                const code = input.value;
                 input.value = '';
-                if (code === ADMIN_CODE) { showAdminDashboard(); return; }
-                const emp = employees.find(e => e.id === code);
-                if (emp) { currentEmp = emp; showActionScreen(); } else { alert('Сотрудник не найден'); }
+                processBarcode(code);
             }
+        });
+
+        // 2. АВТО-ВВОД: Отслеживаем быстрое заполнение поля сканером
+        input.addEventListener('input', () => {
+            clearTimeout(scanTimeout); // Сбрасываем таймер при каждом новом символе
+            
+            // Если в поле что-то есть, ждем 300 мс после последнего символа и отправляем
+            scanTimeout = setTimeout(() => {
+                const code = input.value;
+                if (code.trim().length > 0) {
+                    input.value = '';
+                    processBarcode(code);
+                }
+            }, 300); // 300 миллисекунд достаточно, чтобы сканер закончил ввод
         });
 
         function changeView(viewId) {
@@ -203,7 +238,7 @@
 
             if (!activeLog) {
                 btn.textContent = "Зарегистрировать приход";
-                btn.className = "w-full py-5 rounded-2xl font-bold text-lg text-white bg-emerald-600 hover:bg-emerald-500 active:scale-95 transition-all cursor-pointer";
+                btn.className = "w-full py-5 rounded-2xl font-bold text-lg text-white bg-emerald-600 hover:bg-emerald-500 active:scale-95 transition-all transform cursor-pointer";
                 btn.onclick = () => {
                     const now = new Date();
                     logs.push({ id: 'log_' + Date.now(), empId: currentEmp.id, date: now.toISOString().split('T')[0], in: now.toISOString(), out: null });
@@ -211,7 +246,7 @@
                 };
             } else {
                 btn.textContent = "Зарегистрировать уход";
-                btn.className = "w-full py-5 rounded-2xl font-bold text-lg text-white bg-rose-600 hover:bg-rose-500 active:scale-95 transition-all cursor-pointer";
+                btn.className = "w-full py-5 rounded-2xl font-bold text-lg text-white bg-rose-600 hover:bg-rose-500 active:scale-95 transition-all transform cursor-pointer";
                 btn.onclick = () => { activeLog.out = new Date().toISOString(); saveAndReturn(); };
             }
         }
@@ -256,7 +291,7 @@
                 const empLogs = logs.filter(l => l.empId === emp.id);
                 const totalMinutes = empLogs.reduce((acc, l) => acc + (l.out ? (new Date(l.out) - new Date(l.in)) / 60000 : 0), 0);
                 const div = document.createElement('div');
-                div.className = "w-full p-5 bg-slate-800/50 border border-slate-800 active:bg-slate-800 rounded-2xl flex justify-between items-center cursor-pointer";
+                div.className = "w-full p-5 bg-slate-800/50 border border-slate-800 active:bg-slate-800 rounded-2xl flex justify-between items-center cursor-pointer mb-2";
                 div.onclick = () => openAdminEmployeeDetail(emp.id);
                 div.innerHTML = `<div><h3 class="font-bold text-lg text-white">${emp.name}</h3><p class="text-xs text-slate-500 font-mono">ID: ${emp.id}</p></div>
                                  <span class="text-sm font-bold text-indigo-400 bg-indigo-950/50 px-3 py-1.5 rounded-xl border border-indigo-900/40">${formatMinutes(totalMinutes)}</span>`;
@@ -264,7 +299,6 @@
             });
         }
 
-        // УПРАВЛЕНИЕ СОТРУДНИКАМИ (ДОБАВЛЕНИЕ / УДАЛЕНИЕ)
         function openEmployeeEditor() {
             changeView('view-employee-editor');
             document.getElementById('new-emp-name').value = '';
@@ -377,7 +411,5 @@
         function backToScanner() { currentEmp = null; selectedLogId = null; changeView('view-scanner'); setTimeout(() => input.focus(), 50); }
         function formatMinutes(mnd) { return `${Math.floor(mnd / 60)} ч. ${Math.floor(mnd % 60)} мин.`; }
         function formatDisplayDate(dStr) { const p = dStr.split('-'); return p.length === 3 ? `${p[2]}.${p[1]}.${p[0]}` : dStr; }
-    </script>
-</body>
-</html>
-
+                </script>
+                
