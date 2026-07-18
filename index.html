@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Регистратор сотрудников & Админ-панель</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <style>
+        .view { display: none; }
+        .view.active { display: flex; }
+        body { -webkit-user-select: none; user-select: none; }
+        input[type="date"], input[type="time"] { min-height: 56px; cursor: pointer; }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col items-center justify-center p-4 font-sans select-none">
+
+    <!-- ЭКРАН 1: СКАНИРОВАНИЕ -->
+    <div id="view-scanner" class="view active w-full max-w-md flex-col items-center">
+        <div class="text-center mb-8">
+            <h1 class="text-xl font-medium text-slate-400 mb-2">Система авторизации</h1>
+            <p class="text-xs text-slate-500">Отсканируйте карту или введите код доступа</p>
+        </div>
+        <input 
+            type="text" 
+            id="barcode-input" 
+            placeholder="[ Ожидание сканирования ]" 
+            class="w-full px-4 py-8 text-3xl text-center bg-slate-900 border-2 border-slate-800 rounded-3xl shadow-2xl focus:outline-none focus:border-indigo-500 text-indigo-400 font-mono tracking-widest transition-all"
+            autofocus
+        >
+        <p class="text-center text-xs text-slate-600 mt-6">Код админа: 0000</p>
+    </div>
+
+    <!-- ЭКРАН 2: КАРТОЧКА ДЕЙСТВИЯ -->
+    <div id="view-action" class="view w-full max-w-md bg-slate-900 p-8 rounded-3xl shadow-2xl border border-slate-800 flex-col text-center">
+        <div class="mb-8">
+            <h2 id="emp-name" class="text-3xl font-bold text-white tracking-tight">---</h2>
+            <p id="emp-time" class="text-base text-indigo-400 font-mono mt-2 bg-indigo-950/40 inline-block px-3 py-1 rounded-full border border-indigo-900/50">---</p>
+        </div>
+        <div class="space-y-4">
+            <button id="btn-action" class="w-full py-5 rounded-2xl font-bold text-lg text-white transition-all transform active:scale-95 shadow-lg cursor-pointer"></button>
+            <button onclick="showJournal()" class="w-full py-5 rounded-2xl font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700 active:scale-95 transition-all cursor-pointer">Открыть журнал</button>
+        </div>
+    </div>
+
+    <!-- ЭКРАН 3: ЛИЧНЫЙ ЖУРНАЛ СОТРУДНИКА -->
+    <div id="view-journal" class="view w-full max-w-xl bg-slate-900 p-6 rounded-3xl shadow-2xl border border-slate-800 flex-col">
+        <div class="text-center mb-6">
+            <h2 id="journal-name" class="text-2xl font-bold text-white">---</h2>
+            <p class="text-sm text-slate-400 mt-1">Отработано за всё время: <span id="total-hours" class="font-bold text-indigo-400">0 ч.</span></p>
+        </div>
+        <div class="overflow-x-auto max-h-72 overflow-y-auto mb-6 border border-slate-800 rounded-xl bg-slate-950/50">
+            <table class="w-full text-sm text-left border-collapse">
+                <thead class="text-slate-500 uppercase text-xs bg-slate-950 sticky top-0 border-b border-slate-800">
+                    <tr>
+                        <th class="p-4">Дата</th>
+                        <th class="p-4">Приход</th>
+                        <th class="p-4">Уход</th>
+                        <th class="p-4 text-right">Часы</th>
+                    </tr>
+                </thead>
+                <tbody id="journal-body" class="text-slate-300 divide-y divide-slate-800/60"></tbody>
+            </table>
+        </div>
+        <div class="grid grid-cols-2 gap-4">
+            <button onclick="resetLogs()" class="py-4 rounded-xl text-sm font-semibold bg-rose-950/40 text-rose-400 border border-rose-900/30 active:scale-95 transition-all cursor-pointer">Обнулить часы</button>
+            <button onclick="backToScanner()" class="py-4 rounded-xl text-sm font-semibold bg-indigo-600 text-white active:scale-95 transition-all cursor-pointer">К сканеру</button>
+        </div>
+    </div>
+
+    <!-- ЭКРАН 4: АДМИН-ПАНЕЛЬ (СПИСОК СОТРУДНИКОВ) -->
+    <div id="view-admin-dashboard" class="view w-full max-w-xl bg-slate-900 p-6 rounded-3xl shadow-2xl border border-slate-800 flex-col">
+        <div class="flex justify-between items-center mb-6">
+            <div>
+                <h2 class="text-2xl font-bold text-white">Панель управления</h2>
+                <p class="text-xs text-slate-400">Сотрудники и их рабочие часы</p>
+            </div>
+            <button onclick="backToScanner()" class="px-4 py-3 bg-slate-800 text-slate-300 rounded-xl text-xs font-semibold active:scale-95 transition-all cursor-pointer">Выйти</button>
+        </div>
+        <!-- Сенсорная кнопка добавления нового сотрудника -->
+        <button onclick="openEmployeeEditor()" class="w-full py-4 bg-indigo-600 hover:bg-indigo-500 text-white rounded-2xl font-bold mb-4 active:scale-95 transition-all cursor-pointer flex items-center justify-center gap-2">
+            <span>+ Добавить сотрудника</span>
+        </button>
+        <div id="admin-employee-list" class="space-y-3 max-h-80 overflow-y-auto pr-1"></div>
+    </div>
+
+    <!-- ЭКРАН 5: УПРАВЛЕНИЕ ДНЯМИ И УДАЛЕНИЕ (АДМИН) -->
+    <div id="view-admin-employee-detail" class="view w-full max-w-2xl bg-slate-900 p-6 rounded-3xl shadow-2xl border border-slate-800 flex-col">
+        <div class="flex justify-between items-start mb-6 gap-4">
+            <div>
+                <h2 id="admin-detail-name" class="text-2xl font-bold text-white">---</h2>
+                <p class="text-sm text-slate-400 mt-0.5">Баланс времени: <span id="admin-detail-total" class="font-bold text-emerald-400">0 ч.</span></p>
+            </div>
+            <button onclick="openLogEditor()" class="px-5 py-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-sm font-bold active:scale-95 transition-all cursor-pointer">+ Добавить день</button>
+        </div>
+        <div class="overflow-x-auto max-h-72 overflow-y-auto mb-6 border border-slate-800 rounded-xl bg-slate-950/50">
+            <table class="w-full text-sm text-left border-collapse">
+                <thead class="text-slate-500 uppercase text-xs bg-slate-950 sticky top-0 border-b border-slate-800">
+                    <tr>
+                        <th class="p-4">Дата</th>
+                        <th class="p-4">Приход</th>
+                        <th class="p-4">Уход</th>
+                        <th class="p-4">Отработано</th>
+                        <th class="p-4 text-right">Действие</th>
+                    </tr>
+                </thead>
+                <tbody id="admin-employee-logs-body" class="text-slate-300 divide-y divide-slate-800/60"></tbody>
+            </table>
+        </div>
+        <div class="grid grid-cols-2 gap-4">
+            <button onclick="deleteEmployee()" class="py-4 rounded-xl text-sm font-semibold bg-rose-950/40 text-rose-400 border border-rose-900/30 active:scale-95 transition-all cursor-pointer">Удалить сотрудника</button>
+            <button onclick="showAdminDashboard()" class="py-4 rounded-xl text-sm font-semibold bg-slate-800 text-slate-300 active:scale-95 transition-all cursor-pointer">Назад к списку</button>
+        </div>
+    </div>
+
+    <!-- ЭКРАН 6: ОКНО РЕДАКТИРОВАНИЯ РАБОЧЕГО ДНЯ -->
+    <div id="view-log-editor" class="view w-full max-w-md bg-slate-900 p-6 rounded-3xl shadow-2xl border border-slate-800 flex-col">
+        <h3 id="editor-title" class="text-xl font-bold text-white mb-6 text-center">Редактирование дня</h3>
+        <div class="space-y-5 mb-8">
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Дата смены</label>
+                <input type="date" id="edit-date" class="w-full px-4 bg-slate-950 border border-slate-800 rounded-xl text-white font-medium text-lg focus:outline-none focus:border-indigo-500">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Время прихода</label>
+                <input type="time" id="edit-in" class="w-full px-4 bg-slate-950 border border-slate-800 rounded-xl text-white font-mono text-xl focus:outline-none focus:border-indigo-500">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Время ухода</label>
+                <input type="time" id="edit-out" class="w-full px-4 bg-slate-950 border border-slate-800 rounded-xl text-white font-mono text-xl focus:outline-none focus:border-indigo-500">
+            </div>
+        </div>
+        <div class="space-y-3">
+            <button onclick="saveLog()" class="w-full py-4 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-bold text-base active:scale-95 transition-all cursor-pointer">Сохранить день</button>
+            <div class="grid grid-cols-2 gap-3">
+                <button id="btn-delete-log" onclick="deleteLog()" class="py-3 bg-rose-950/40 text-rose-400 border border-rose-900/30 rounded-xl text-sm font-medium active:scale-95 transition-all cursor-pointer">Удалить лог</button>
+                <button onclick="closeLogEditor()" class="py-3 bg-slate-800 text-slate-300 rounded-xl text-sm font-medium active:scale-95 transition-all cursor-pointer">Отмена</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ЭКРАН 7: СОЗДАНИЕ / РЕДАКТИРОВАНИЕ СОТРУДНИКА -->
+    <div id="view-employee-editor" class="view w-full max-w-md bg-slate-900 p-6 rounded-3xl shadow-2xl border border-slate-800 flex-col">
+        <h3 class="text-xl font-bold text-white mb-6 text-center">Новый сотрудник</h3>
+        <div class="space-y-5 mb-8">
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Имя и Фамилия</label>
+                <!-- Этот инпут вызовет системную экранную клавиатуру на вашем планшете/телефоне -->
+                <input type="text" id="new-emp-name" placeholder="Напр. Петр Петров" class="w-full px-4 py-4 bg-slate-950 border border-slate-800 rounded-xl text-white font-medium text-lg focus:outline-none focus:border-indigo-500" select-all>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Штрих-код / ID код</label>
+                <input type="text" id="new-emp-id" placeholder="Напр. 5555" class="w-full px-4 py-4 bg-slate-950 border border-slate-800 rounded-xl text-white font-mono text-lg focus:outline-none focus:border-indigo-500">
+            </div>
+        </div>
+        <div class="space-y-3">
+            <button onclick="saveEmployee()" class="w-full py-4 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold text-base active:scale-95 transition-all cursor-pointer">Сохранить сотрудника</button>
+            <button onclick="showAdminDashboard()" class="w-full py-3 bg-slate-800 text-slate-300 rounded-xl text-sm font-medium active:scale-95 transition-all cursor-pointer">Отмена</button>
+        </div>
+    </div>
+      <script>
+        const ADMIN_CODE = "0000";
+        const defaultEmployees = [
+            { id: "1111", name: "Иван Иванов" },
+            { id: "2222", name: "Анна Петрова" },
+            { id: "3333", name: "Сергей Сидоров" }
+        ];
+
+        // Загрузка списков сотрудников и логов из памяти устройства
+        let employees = JSON.parse(localStorage.getItem('employees')) || defaultEmployees;
+        let logs = JSON.parse(localStorage.getItem('logs')) || [];
+        
+        let currentEmp = null;
+        let selectedLogId = null;
+        const input = document.getElementById('barcode-input');
+        
+        document.body.addEventListener('click', () => {
+            if (document.getElementById('view-scanner').classList.contains('active')) {
+                input.focus();
+            }
+        });
+
+        input.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                const code = input.value.trim();
+                input.value = '';
+                if (code === ADMIN_CODE) { showAdminDashboard(); return; }
+                const emp = employees.find(e => e.id === code);
+                if (emp) { currentEmp = emp; showActionScreen(); } else { alert('Сотрудник не найден'); }
+            }
+        });
+
+        function changeView(viewId) {
+            document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+            document.getElementById(viewId).classList.add('active');
+        }
+
+        function showActionScreen() {
+            changeView('view-action');
+            document.getElementById('emp-name').textContent = currentEmp.name;
+            document.getElementById('emp-time').textContent = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+            const activeLog = logs.find(l => l.empId === currentEmp.id && !l.out);
+            const btn = document.getElementById('btn-action');
+
+            if (!activeLog) {
+                btn.textContent = "Зарегистрировать приход";
+                btn.className = "w-full py-5 rounded-2xl font-bold text-lg text-white bg-emerald-600 hover:bg-emerald-500 active:scale-95 transition-all cursor-pointer";
+                btn.onclick = () => {
+                    const now = new Date();
+                    logs.push({ id: 'log_' + Date.now(), empId: currentEmp.id, date: now.toISOString().split('T')[0], in: now.toISOString(), out: null });
+                    saveAndReturn();
+                };
+            } else {
+                btn.textContent = "Зарегистрировать уход";
+                btn.className = "w-full py-5 rounded-2xl font-bold text-lg text-white bg-rose-600 hover:bg-rose-500 active:scale-95 transition-all cursor-pointer";
+                btn.onclick = () => { activeLog.out = new Date().toISOString(); saveAndReturn(); };
+            }
+        }
+
+        function showJournal() {
+            changeView('view-journal');
+            document.getElementById('journal-name').textContent = currentEmp.name;
+            const body = document.getElementById('journal-body');
+            body.innerHTML = '';
+            let totalMinutes = 0;
+            const empLogs = logs.filter(l => l.empId === currentEmp.id);
+
+            empLogs.forEach(l => {
+                const start = new Date(l.in);
+                const end = l.out ? new Date(l.out) : null;
+                const diff = end ? (end - start) / 60000 : 0;
+                totalMinutes += diff;
+                body.innerHTML += `
+                    <tr class="hover:bg-slate-800/30">
+                        <td class="p-4 font-medium">${formatDisplayDate(l.date)}</td>
+                        <td class="p-4 text-slate-400 font-mono">${start.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</td>
+                        <td class="p-4 text-slate-400 font-mono">${end ? end.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : '<span class="text-amber-500">●</span>'}</td>
+                        <td class="p-4 text-right font-semibold">${end ? formatMinutes(diff) : 'В процессе'}</td>
+                    </tr>`;
+            });
+            document.getElementById('total-hours').textContent = formatMinutes(totalMinutes);
+        }
+
+        function resetLogs() {
+            if(confirm("Вы действительно хотите полностью очистить журнал этого сотрудника?")) {
+                logs = logs.filter(l => l.empId !== currentEmp.id);
+                localStorage.setItem('logs', JSON.stringify(logs));
+                showJournal();
+            }
+        }
+
+        function showAdminDashboard() {
+            changeView('view-admin-dashboard');
+            const listContainer = document.getElementById('admin-employee-list');
+            listContainer.innerHTML = '';
+            employees.forEach(emp => {
+                const empLogs = logs.filter(l => l.empId === emp.id);
+                const totalMinutes = empLogs.reduce((acc, l) => acc + (l.out ? (new Date(l.out) - new Date(l.in)) / 60000 : 0), 0);
+                const div = document.createElement('div');
+                div.className = "w-full p-5 bg-slate-800/50 border border-slate-800 active:bg-slate-800 rounded-2xl flex justify-between items-center cursor-pointer";
+                div.onclick = () => openAdminEmployeeDetail(emp.id);
+                div.innerHTML = `<div><h3 class="font-bold text-lg text-white">${emp.name}</h3><p class="text-xs text-slate-500 font-mono">ID: ${emp.id}</p></div>
+                                 <span class="text-sm font-bold text-indigo-400 bg-indigo-950/50 px-3 py-1.5 rounded-xl border border-indigo-900/40">${formatMinutes(totalMinutes)}</span>`;
+                listContainer.appendChild(div);
+            });
+        }
+
+        // УПРАВЛЕНИЕ СОТРУДНИКАМИ (ДОБАВЛЕНИЕ / УДАЛЕНИЕ)
+        function openEmployeeEditor() {
+            changeView('view-employee-editor');
+            document.getElementById('new-emp-name').value = '';
+            document.getElementById('new-emp-id').value = '';
+        }
+
+        function saveEmployee() {
+            const name = document.getElementById('new-emp-name').value.trim();
+            const id = document.getElementById('new-emp-id').value.trim();
+
+            if (!name || !id) { alert("Заполните оба поля!"); return; }
+            if (employees.some(e => e.id === id)) { alert("Сотрудник с таким кодом уже существует!"); return; }
+
+            employees.push({ id, name });
+            localStorage.setItem('employees', JSON.stringify(employees));
+            showAdminDashboard();
+        }
+
+        function deleteEmployee() {
+            if (confirm(`Вы действительно хотите безвозвратно удалить сотрудника ${currentEmp.name} и всю историю его часов?`)) {
+                employees = employees.filter(e => e.id !== currentEmp.id);
+                logs = logs.filter(l => l.empId !== currentEmp.id);
+                
+                localStorage.setItem('employees', JSON.stringify(employees));
+                localStorage.setItem('logs', JSON.stringify(logs));
+                
+                showAdminDashboard();
+            }
+        }
+
+        function openAdminEmployeeDetail(empId) {
+            currentEmp = employees.find(e => e.id === empId);
+            changeView('view-admin-employee-detail');
+            renderAdminEmployeeLogs();
+        }
+
+        function renderAdminEmployeeLogs() {
+            document.getElementById('admin-detail-name').textContent = currentEmp.name;
+            const body = document.getElementById('admin-employee-logs-body');
+            body.innerHTML = '';
+            let totalMinutes = 0;
+            const empLogs = logs.filter(l => l.empId === currentEmp.id).sort((a, b) => new Date(b.date) - new Date(a.date));
+
+            empLogs.forEach(l => {
+                const start = new Date(l.in);
+                const end = l.out ? new Date(l.out) : null;
+                const diff = end ? (end - start) / 60000 : 0;
+                totalMinutes += diff;
+                body.innerHTML += `
+                    <tr class="hover:bg-slate-800/30">
+                        <td class="p-4 font-medium">${formatDisplayDate(l.date)}</td>
+                        <td class="p-4 text-slate-400 font-mono">${start.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</td>
+                        <td class="p-4 text-slate-400 font-mono">${end ? end.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : '<span class="text-amber-500">В смене</span>'}</td>
+                        <td class="p-4 font-semibold">${end ? formatMinutes(diff) : '-'}</td>
+                        <td class="p-4 text-right"><button onclick="openLogEditor('${l.id}')" class="px-4 py-2 bg-slate-800 text-indigo-400 rounded-xl text-xs font-bold active:scale-95 cursor-pointer">Изменить</button></td>
+                    </tr>`;
+            });
+            document.getElementById('admin-detail-total').textContent = formatMinutes(totalMinutes);
+        }
+
+        function openLogEditor(logId = null) {
+            selectedLogId = logId;
+            changeView('view-log-editor');
+            const title = document.getElementById('editor-title');
+            const deleteBtn = document.getElementById('btn-delete-log');
+            if (logId) {
+                title.textContent = "Редактирование дня"; deleteBtn.style.display = "block";
+                const logItem = logs.find(l => l.id === logId);
+                document.getElementById('edit-date').value = logItem.date;
+                document.getElementById('edit-in').value = new Date(logItem.in).toTimeString().substring(0, 5);
+                document.getElementById('edit-out').value = logItem.out ? new Date(logItem.out).toTimeString().substring(0, 5) : "";
+            } else {
+                title.textContent = "Добавление дня"; deleteBtn.style.display = "none";
+                document.getElementById('edit-date').value = new Date().toISOString().split('T')[0];
+                document.getElementById('edit-in').value = "09:00"; document.getElementById('edit-out').value = "18:00";
+            }
+        }
+
+        function closeLogEditor() { changeView('view-admin-employee-detail'); }
+
+        function saveLog() {
+            const dateVal = document.getElementById('edit-date').value;
+            const inVal = document.getElementById('edit-in').value;
+            const outVal = document.getElementById('edit-out').value;
+            if (!dateVal || !inVal) { alert("Заполните дату и время прихода"); return; }
+            const isoIn = new Date(`${dateVal}T${inVal}:00`).toISOString();
+            const isoOut = outVal ? new Date(`${dateVal}T${outVal}:00`).toISOString() : null;
+
+            if (selectedLogId) {
+                const logItem = logs.find(l => l.id === selectedLogId);
+                if (logItem) { logItem.date = dateVal; logItem.in = isoIn; logItem.out = isoOut; }
+            } else {
+                logs.push({ id: 'log_' + Date.now(), empId: currentEmp.id, date: dateVal, in: isoIn, out: isoOut });
+            }
+            localStorage.setItem('logs', JSON.stringify(logs));
+            changeView('view-admin-employee-detail');
+            renderAdminEmployeeLogs();
+        }
+
+        function deleteLog() {
+            if (confirm("Удалить эту запись безвозвратно?")) {
+                logs = logs.filter(l => l.id !== selectedLogId);
+                localStorage.setItem('logs', JSON.stringify(logs));
+                changeView('view-admin-employee-detail');
+                renderAdminEmployeeLogs();
+            }
+        }
+
+        function saveAndReturn() { localStorage.setItem('logs', JSON.stringify(logs)); backToScanner(); }
+        function backToScanner() { currentEmp = null; selectedLogId = null; changeView('view-scanner'); setTimeout(() => input.focus(), 50); }
+        function formatMinutes(mnd) { return `${Math.floor(mnd / 60)} ч. ${Math.floor(mnd % 60)} мин.`; }
+        function formatDisplayDate(dStr) { const p = dStr.split('-'); return p.length === 3 ? `${p[2]}.${p[1]}.${p[0]}` : dStr; }
+    </script>
+</body>
+</html>
+
